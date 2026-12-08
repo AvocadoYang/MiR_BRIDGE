@@ -149,6 +149,19 @@ class Wise_Module:
     async def pulse(self, channel: int, ms: int) -> None:
         """on -> wait -> off, like pressing an elevator button; the off is retried so a relay is
         never left on because of one dropped request"""
+        # a relay already ON (e.g. held by another client) gives no rising edge, and the off
+        # would cut the other client's ON, so refuse instead of reporting a press that never happened
+        if self.connected:
+            try:
+                await self._ensure_login()
+                already_on = (await self.device.get_do(channel)).stat == 1
+            except Exception as e:
+                self._logged_in = False
+                raise IoStepError(f'{self.name} ({self.ip}) RL{channel} 讀取失敗: {e}') from e
+            if already_on:
+                raise IoStepError(
+                    f'{self.name} ({self.ip}) RL{channel} 已經是 ON (可能被其他介面佔用), 不送脈衝'
+                )
         await self.write_output(channel, True)
         await asyncio.sleep(ms / 1000)
         last_error: Optional[Exception] = None
