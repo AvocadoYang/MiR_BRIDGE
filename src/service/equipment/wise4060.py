@@ -35,8 +35,6 @@ class WISE4060:
     session cookie alive across calls, the same way the WISE-4060 web UI expects.
     """
 
-    READBACK_RETRIES = 3
-
     def __init__(
         self, ip: str, username: str = 'root', password: str = '00000000', timeout: float = 3.0
     ):
@@ -170,26 +168,8 @@ class WISE4060:
         )
 
     async def set_do(self, ch: int, on: bool) -> None:
-        """write a relay and read it back: the device can answer 2xx without switching it (channel
-        not in plain DO mode, another client driving it, a lost session answered with a page)"""
         val = 1 if on else 0
         await self._patch(f'/do_value/slot_0/ch_{ch}', {'Ch': ch, 'Val': val})
-        state = await self.get_do(ch)
-        for attempt in range(self.READBACK_RETRIES):
-            if attempt:
-                await asyncio.sleep(0.05)
-                state = await self.get_do(ch)
-            if state.mode != 0:
-                raise RuntimeError(
-                    f'[{self.ip}] DO{ch} is in mode {state.mode}, not DO mode (0); '
-                    'writes are ignored, set the channel to DO mode in the web UI'
-                )
-            if state.stat == val:
-                return
-        raise RuntimeError(
-            f'[{self.ip}] DO{ch} write {val} not applied, device still reads {state.stat} '
-            '(another client may be driving it)'
-        )
 
     async def set_all_do(self, states: list[bool]) -> None:
         """states: list of 4 bools, index = channel number"""
